@@ -3,7 +3,13 @@ import http from 'node:http';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createAgentOfficePlugin, SUBSCRIBED_EVENTS, type FetchLike, type PluginContextLike } from '../integrations/opencode/index.ts';
+import {
+  createAgentOfficePlugin,
+  resetSharedPluginState,
+  SUBSCRIBED_EVENTS,
+  type FetchLike,
+  type PluginContextLike,
+} from '../integrations/opencode/index.ts';
 import { TOKEN_HEADER } from '../integrations/opencode/sanitize.ts';
 import { normalizeOpencode } from '../server/adapters/opencode/index.ts';
 import { makeTempDir } from './helpers/tmp.ts';
@@ -153,6 +159,7 @@ async function start(
     seed?: 'root' | 'full' | 'none';
   } = {},
 ): Promise<Harness> {
+  resetSharedPluginState();
   const home = makeTempDir('ao3d-oc-plugin-');
   cleanups.push(home.cleanup);
   const config = opts.config === undefined ? { version: 1, port: 4317, token: TOKEN, shareFileNames: false } : opts.config;
@@ -591,6 +598,55 @@ describe('routing, dedupe and configuration', () => {
     expect(h.payloads()[2]).toMatchObject({ event: 'prompt.submit' });
   });
 
+  it('shares dedupe and session state across plugin instances in one server process', async () => {
+    resetSharedPluginState();
+    const home = makeTempDir('ao3d-oc-plugin-shared-');
+    cleanups.push(home.cleanup);
+    fs.writeFileSync(path.join(home.dir, 'config.json'), JSON.stringify({ version: 1, port: 4317, token: TOKEN }));
+    const calls: Posted[] = [];
+    const fetchImpl: FetchLike = (url, init) => {
+      calls.push({ url, headers: init.headers, envelope: JSON.parse(init.body) as Posted['envelope'] });
+      return Promise.resolve({ status: 202, body: null });
+    };
+    const instance = async () => {
+      const ctx = new FakeCtx();
+      ctx.sessions.set(SID, rootInfo());
+      const plugin = createAgentOfficePlugin({ env: { AGENT_OFFICE_HOME: home.dir }, fetch: fetchImpl });
+      const cleanupFn = await plugin.setup(ctx);
+      return { ctx, cleanupFn };
+    };
+    // OpenCode loads the plugin once per project location; both see the same server stream.
+    const a = await instance();
+    const b = await instance();
+    const ev = { id: 'evt_shared_1', type: 'session.inbox.delivered', location: { directory: DIR }, data: { sessionID: SID } };
+    a.ctx.push(ev);
+    b.ctx.push(ev);
+    await waitCalls(calls, 2); // session.start + prompt.submit, once each
+    await settle();
+    expect(calls).toHaveLength(2);
+    expect(calls.map((c) => c.envelope.payload.event)).toEqual(['session.start', 'prompt.submit']);
+
+    // A tool hook that runs on both instances for the same call is reported once.
+    const hook = { tool: 'read', sessionID: SID, id: 'call_shared_1', input: { path: '/secret/app.ts' } };
+    await a.ctx.before?.(hook);
+    await b.ctx.before?.(hook);
+    await waitCalls(calls, 3);
+    await settle();
+    expect(calls).toHaveLength(3);
+    expect(calls[2].envelope.payload).toMatchObject({ event: 'tool.start', session_id: SID, tool_use_id: 'call_shared_1' });
+
+    const done = { tool: 'read', sessionID: SID, id: 'call_shared_1', status: 'completed' };
+    await b.ctx.after?.(done);
+    await a.ctx.after?.(done);
+    await waitCalls(calls, 4);
+    await settle();
+    expect(calls).toHaveLength(4);
+    expect(calls[3].envelope.payload).toMatchObject({ event: 'tool.end', session_id: SID, tool_use_id: 'call_shared_1' });
+
+    a.cleanupFn();
+    b.cleanupFn();
+  });
+
   it('silently does nothing without a valid config and picks one up later', async () => {
     const h = await start({ config: null });
     h.ctx.push({ id: 'evt_n1', type: 'session.execution.started', data: { sessionID: SID } });
@@ -614,6 +670,7 @@ describe('routing, dedupe and configuration', () => {
   });
 
   it('never throws when the fetch implementation rejects', async () => {
+    resetSharedPluginState();
     const home = makeTempDir('ao3d-oc-plugin-');
     cleanups.push(home.cleanup);
     fs.writeFileSync(path.join(home.dir, 'config.json'), JSON.stringify({ version: 1, port: 4317, token: TOKEN }));
@@ -643,6 +700,7 @@ describe('real HTTP: plugin -> local service endpoint', () => {
       });
     });
     const port = await new Promise<number>((resolve) => server.listen(0, '127.0.0.1', () => resolve((server.address() as AddressInfo).port)));
+    resetSharedPluginState();
     const home = makeTempDir('ao3d-oc-plugin-http-');
     cleanups.push(home.cleanup);
     cleanups.push(() => server.close());

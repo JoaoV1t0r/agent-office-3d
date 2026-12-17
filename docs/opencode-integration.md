@@ -107,11 +107,13 @@ Optional: set `"shareFileNames": true` in `~/.agent-office-3d/config.json` to al
 name only** (e.g. `app.ts`, never the folder) for the `read`, `write` and `edit` tools. It is off
 by default.
 
-Each OpenCode location loads its own plugin instance. A plugin instance only accepts
-event-stream events whose location matches its own project folder (other instances handle
-theirs), and stream events are de-duplicated by event id so two instances on one server cannot
-report the same event twice. The service listens on `127.0.0.1` only and requires the random token
-from `~/.agent-office-3d/config.json`.
+OpenCode loads one plugin instance per project location, and every instance receives the same
+server event stream (tool hooks may also run on more than one instance). All instances in one
+server process therefore share their bookkeeping — session metadata, started/emitted flags,
+caches and bounded dedupe sets keyed by event id and tool call id — so an event or tool call is
+reported once, never once per location. A plugin instance also ignores event-stream events whose
+location names a different project folder. The service listens on `127.0.0.1` only and requires
+the random token from `~/.agent-office-3d/config.json`.
 
 ## Install, uninstall, status
 

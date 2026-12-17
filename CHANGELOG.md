@@ -39,6 +39,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   nothing was left behind.
 - Landing page: the roadmap lists OpenCode under "Available today" (live monitoring) and the FAQ
   and uninstall copy mention OpenCode and `opencode:*` commands; roadmap lead/tag updated to v0.2.
+- OpenCode plugin: bookkeeping (session metadata, started flags, caches and the dedupe sets for
+  stream events and tool calls) is now shared process-wide by every plugin instance loaded in one
+  OpenCode server. OpenCode loads one instance per project location and each receives the same
+  event stream, so with several project locations active the same event could be reported two or
+  three times (tripled activity entries and tool counts, duplicate `session.start`).
 
 ## [0.2.0] — 2026-12-15
 

@@ -91,6 +91,49 @@ const SEEN_EVENT_LIMIT = 512;
 const META_LIMIT = 512;
 const PERMISSION_CACHE_LIMIT = 256;
 
+/**
+ * Bookkeeping shared by every plugin instance loaded in the same OpenCode server process.
+ * OpenCode loads the plugin once per project location and every instance receives the same
+ * server event stream (and may see the same tool hooks), so "started" flags, caches and
+ * dedupe sets must be process-wide or each instance would report the same event again.
+ */
+interface PluginState {
+  metas: Map<string, SessionMeta>;
+  loading: Map<string, Promise<SessionMeta | null>>;
+  startedRoots: Set<string>;
+  startedChildren: Set<string>;
+  activeTools: Map<string, { tool?: string; id?: string }>;
+  permissionActions: Map<string, string | undefined>;
+  seenEventIds: Set<string>;
+  seenToolCalls: Set<string>;
+}
+
+function createPluginState(): PluginState {
+  return {
+    metas: new Map(),
+    loading: new Map(),
+    startedRoots: new Set(),
+    startedChildren: new Set(),
+    activeTools: new Map(),
+    permissionActions: new Map(),
+    seenEventIds: new Set(),
+    seenToolCalls: new Set(),
+  };
+}
+
+const SHARED_STATE_KEY = Symbol.for('agent-office-3d.opencode.shared-state.v1');
+
+function sharedPluginState(): PluginState {
+  const g = globalThis as Record<symbol, unknown>;
+  if (!g[SHARED_STATE_KEY]) g[SHARED_STATE_KEY] = createPluginState();
+  return g[SHARED_STATE_KEY] as PluginState;
+}
+
+/** Test helper: start from an empty shared state. */
+export function resetSharedPluginState(): void {
+  (globalThis as Record<symbol, unknown>)[SHARED_STATE_KEY] = createPluginState();
+}
+
 /** Event-stream types this plugin listens to (never the text/reasoning deltas). */
 export const SUBSCRIBED_EVENTS: readonly string[] = [
   'session.created',
@@ -203,13 +246,17 @@ export function createAgentOfficePlugin(options: PluginOptions = {}): AgentOffic
 
       /* ------------------------- session bookkeeping ------------------------- */
 
-      const metas = new Map<string, SessionMeta>();
-      const loading = new Map<string, Promise<SessionMeta | null>>();
-      const startedRoots = new Set<string>();
-      const startedChildren = new Set<string>();
-      const activeTools = new Map<string, { tool?: string; id?: string }>();
-      const permissionActions = new Map<string, string | undefined>();
-      const seenEventIds = new Set<string>();
+      const state = sharedPluginState();
+      const {
+        metas,
+        loading,
+        startedRoots,
+        startedChildren,
+        activeTools,
+        permissionActions,
+        seenEventIds,
+        seenToolCalls,
+      } = state;
 
       const contextDirectory = (): string | undefined => cleanString(ctx.location?.directory, 1024);
 
@@ -371,14 +418,19 @@ export function createAgentOfficePlugin(options: PluginOptions = {}): AgentOffic
 
       /* --------------------------- event stream --------------------------- */
 
-      function rememberEvent(id: string): boolean {
-        if (seenEventIds.has(id)) return false;
-        seenEventIds.add(id);
-        if (seenEventIds.size > SEEN_EVENT_LIMIT) {
-          const oldest = seenEventIds.values().next().value;
-          if (typeof oldest === 'string') seenEventIds.delete(oldest);
+      /** Remember `key` in a bounded set; returns false when it was already there. */
+      function rememberIn(set: Set<string>, key: string): boolean {
+        if (set.has(key)) return false;
+        set.add(key);
+        if (set.size > SEEN_EVENT_LIMIT) {
+          const oldest = set.values().next().value;
+          if (typeof oldest === 'string') set.delete(oldest);
         }
         return true;
+      }
+
+      function rememberEvent(id: string): boolean {
+        return rememberIn(seenEventIds, id);
       }
 
       async function handleStreamEvent(raw: unknown): Promise<void> {
@@ -534,6 +586,8 @@ export function createAgentOfficePlugin(options: PluginOptions = {}): AgentOffic
         if (!sessionID) return;
         const tool = matching(raw.tool, RE_TOOL);
         const callId = matching(raw.id, RE_ID);
+        // Other plugin instances in this server may run the same tool hook for the same call.
+        if (callId && !rememberIn(seenToolCalls, `${phase}:${sessionID}:${callId}`)) return;
         if (phase === 'before') {
           activeTools.set(sessionID, { tool, id: callId });
           const meta = await resolveMeta(sessionID);
