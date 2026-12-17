@@ -93,6 +93,9 @@ Sanitized payload fields (what the simulator `scripts/simulate-events.mjs` also 
   session), `tests/opencode-plugin.test.ts` (plugin wiring, session/subagent bookkeeping,
   dedupe, real HTTP POST), `tests/opencode-installer.test.ts`.
 - Docs: [opencode-integration.md](opencode-integration.md).
+- Chat: no `AgentChatAdapter` for OpenCode yet. `GET /api/chat` includes
+  `providers: ['claude-code']` (`server/chat/index.ts` `chatProviderIds`), and the office hides
+  **Talk** for live agents of providers without a chat adapter.
 
 Payload fields: `event` (one of `session.start`, `session.end`, `prompt.submit`, `tool.start`,
 `tool.end`, `tool.error`, `permission.request`, `permission.replied`, `notification`, `turn.stop`,

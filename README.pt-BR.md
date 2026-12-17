@@ -168,7 +168,7 @@ Sem interação: `npm run setup -- --yes --scope project --project ../meu-app`.
 | `npm run opencode:install` | Instala o plugin do OpenCode (`--scope user\|project`, `--project <pasta>`, `--yes`, `--dry-run`) |
 | `npm run opencode:status` | Onde o plugin do OpenCode está instalado, se bate com este checkout, se o serviço responde |
 | `npm run opencode:uninstall` | Remove a pasta do plugin do OpenCode (outros plugins e sua config ficam) |
-| `npm run uninstall` | Remove tudo o que o Agent Office instalou no Claude Code (`--purge-data` apaga também `~/.agent-office-3d`); rode `opencode:uninstall` para o plugin do OpenCode |
+| `npm run uninstall` | Remove tudo o que o Agent Office instalou: hooks e script do Claude Code, o plugin do OpenCode (pasta do usuário + projeto atual; `--purge-data` apaga também `~/.agent-office-3d`) |
 | `npm run simulate` | Envia eventos claramente **simulados** para um serviço em execução |
 | `npm test` · `npm run lint` · `npm run typecheck` | Verificações de qualidade |
 | `npm run build` · `npm run build:pages` | Build local (`dist/`) · build de demonstração para GitHub Pages (`dist-pages/`) |
@@ -305,7 +305,7 @@ e quais são as travas de segurança.
 ## Desinstalar
 
 ```bash
-npm run uninstall                  # remove os hooks do Agent Office (com backups) e o script do hook
+npm run uninstall                  # remove os hooks do Agent Office (com backups), o script do hook e o plugin do OpenCode
 npm run uninstall -- --purge-data  # apaga também ~/.agent-office-3d (config, token, backups)
 ```
 

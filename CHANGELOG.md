@@ -28,6 +28,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `task` launcher tools and adopts a subagent task title from `subagent.start` detail when no
   tool call queued it.
 
+### Changed
+
+- `GET /api/chat` now includes `providers` (currently `['claude-code']`): the providers with an
+  implemented chat adapter (`server/chat/index.ts` `chatProviderIds`). The office hides **Talk**
+  and ignores **E** for live agents of other providers (OpenCode) instead of letting the chat fail
+  with `unsupported_provider`; demo mode and simulated agents keep their scripted answers.
+- `npm run uninstall` (`scripts/uninstall.mjs`) now also removes the OpenCode plugin folder(s)
+  (user config + current project) through `uninstallPlugin`; `--purge-data` still only runs when
+  nothing was left behind.
+- Landing page: the roadmap lists OpenCode under "Available today" (live monitoring) and the FAQ
+  and uninstall copy mention OpenCode and `opencode:*` commands; roadmap lead/tag updated to v0.2.
+
 ## [0.2.0] — 2026-12-15
 
 ### Added

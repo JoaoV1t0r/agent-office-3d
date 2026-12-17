@@ -136,6 +136,9 @@ npm run opencode:status
 npm run opencode:uninstall -- --scope user
 npm run opencode:uninstall -- --scope project --project ../my-app
 npm run opencode:uninstall                # checks the user folder and the current project
+
+# Remove everything Agent Office installed (Claude Code hooks + OpenCode plugin)
+npm run uninstall
 ```
 
 After installing, **restart the OpenCode server** (or open a new session so the location loads
@@ -187,7 +190,9 @@ Safety rules of the installer:
   supported.
 - **Chat is Claude Code only.** The optional "talk to an agent" feature (press **E**) still needs
   a Claude Code session; OpenCode agents do not answer it yet (the `AgentChatAdapter` for
-  OpenCode is future work).
+  OpenCode is future work). The service reports which providers can answer chat
+  (`ChatInfo.providers`), so the office hides **Talk** and ignores **E** for live OpenCode agents;
+  demo mode and simulated agents keep their scripted answers.
 - **Restart needed.** OpenCode loads a plugin when a location boots; install/uninstall affects
   the next server start (or next location load).
 - **No `SessionEnd` when a client just quits.** Closing the TUI/CLI does not end the session, so

@@ -157,7 +157,7 @@ Non-interactive: `npm run setup -- --yes --scope project --project ../my-app`.
 | `npm run opencode:install` | Install the OpenCode plugin (`--scope user\|project`, `--project <dir>`, `--yes`, `--dry-run`) |
 | `npm run opencode:status` | Where the OpenCode plugin is installed, whether it matches this checkout, is the service up |
 | `npm run opencode:uninstall` | Remove the OpenCode plugin folder (other plugins and your config stay) |
-| `npm run uninstall` | Remove everything Agent Office installed from Claude Code (`--purge-data` also deletes `~/.agent-office-3d`); run `opencode:uninstall` for the OpenCode plugin |
+| `npm run uninstall` | Remove everything Agent Office installed: Claude Code hooks and hook script, the OpenCode plugin (user folder + current project; `--purge-data` also deletes `~/.agent-office-3d`) |
 | `npm run simulate` | Send clearly **simulated** events to a running service (for testing the UI) |
 | `npm test` · `npm run lint` · `npm run typecheck` | Quality checks |
 | `npm run build` · `npm run build:pages` | Local build (`dist/`) · GitHub Pages demo build (`dist-pages/`) |
@@ -291,7 +291,7 @@ one). See [docs/agent-chat.md](docs/agent-chat.md) for exactly what runs and the
 ## Uninstall
 
 ```bash
-npm run uninstall                  # removes Agent Office hooks (with backups) and the hook script
+npm run uninstall                  # removes Agent Office hooks (with backups), the hook script and the OpenCode plugin
 npm run uninstall -- --purge-data  # also deletes ~/.agent-office-3d (config, token, backups)
 ```
 
