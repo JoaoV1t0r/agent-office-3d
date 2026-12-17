@@ -15,6 +15,7 @@ let tmp: string;
 let home: string;
 let cfgDir: string;
 let projectDir: string;
+let claudeDir: string;
 
 function cleanEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
@@ -24,18 +25,31 @@ function cleanEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
     AGENT_OFFICE_SKIP_OPENCODE_CHECK: '1',
     AGENT_OFFICE_SKIP_CLAUDE_CHECK: '1',
     NO_COLOR: '1',
-    ...extra,
   };
   delete env.FORCE_COLOR;
   delete env.XDG_CONFIG_HOME;
   delete env.AGENT_OFFICE_PORT;
-  return env;
+  // Explicit test overrides win (e.g. AGENT_OFFICE_PORT for the status probe: never the real 4317).
+  return { ...env, ...extra };
 }
 
 function run(args: string[], extraEnv: Record<string, string> = {}) {
   return spawnSync(process.execPath, [CLI, ...args], {
     cwd: projectDir,
     env: cleanEnv(extraEnv),
+    encoding: 'utf8',
+    stdio: ['pipe', 'pipe', 'pipe'],
+    input: '',
+    timeout: 30000,
+    windowsHide: true,
+  });
+}
+
+/** Spawn another repo script (e.g. scripts/uninstall.mjs) in the same temp environment. */
+function runScript(script: string, args: string[], extraEnv: Record<string, string> = {}) {
+  return spawnSync(process.execPath, [path.join(ROOT, 'scripts', script), ...args], {
+    cwd: projectDir,
+    env: cleanEnv({ CLAUDE_CONFIG_DIR: claudeDir, ...extraEnv }),
     encoding: 'utf8',
     stdio: ['pipe', 'pipe', 'pipe'],
     input: '',
@@ -71,8 +85,10 @@ beforeEach(() => {
   home = path.join(tmp, 'agent-home');
   cfgDir = path.join(tmp, 'opencode-config');
   projectDir = path.join(tmp, 'project');
+  claudeDir = path.join(tmp, 'claude-config');
   fs.mkdirSync(cfgDir, { recursive: true });
   fs.mkdirSync(projectDir, { recursive: true });
+  fs.mkdirSync(claudeDir, { recursive: true });
 });
 
 afterEach(() => {
@@ -240,6 +256,27 @@ describe('scripts/hooks-opencode.mjs uninstall and status', () => {
     expect(r.stdout).toContain('OpenCode plugin');
     expect(r.stdout).toContain('up to date');
     expect(r.stdout).toMatch(/Not running on port/);
+  });
+
+  it('npm run uninstall also removes the OpenCode plugin (user folder and current project)', () => {
+    expect(run(['install', '--scope', 'user', '--yes']).status).toBe(0);
+    expect(run(['install', '--scope', 'project', '--project', projectDir, '--yes']).status).toBe(0);
+    const r = runScript('uninstall.mjs', ['--yes']);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('Removing the OpenCode plugin');
+    expect(r.stdout).toContain('Agent Office 3D was removed from Claude Code and OpenCode.');
+    expect(fs.existsSync(userTarget())).toBe(false);
+    expect(fs.existsSync(projectTarget())).toBe(false);
+    // without --purge-data the data folder is kept
+    expect(fs.existsSync(home)).toBe(true);
+  });
+
+  it('npm run uninstall does not remove an installed OpenCode plugin without consent', () => {
+    expect(run(['install', '--scope', 'user', '--yes']).status).toBe(0);
+    const r = runScript('uninstall.mjs', []);
+    expect(r.status).toBe(1);
+    expect(`${r.stdout}${r.stderr}`).toMatch(/not interactive|consent/i);
+    expect(fs.existsSync(path.join(userTarget(), 'index.ts'))).toBe(true);
   });
 
   it('status warns when the folder is not ours and when nothing is installed', async () => {
